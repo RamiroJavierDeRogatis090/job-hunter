@@ -17,9 +17,7 @@ n8n (Basic LLM Chain + Google Gemini API)
 Google Sheets (Tracker de Postulaciones)
 ```
 
-![Workflow en n8n](./capturas/workflow-hunter.png)
-
-*(Si subís la imagen suelta en la raíz del repo, cambiá la ruta por `./workflow-hunter.png`.)*
+![Workflow en n8n](.workflow-hunter.png)
 
 ## Qué incluye
 
