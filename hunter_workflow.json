@@ -1,0 +1,296 @@
+{
+  "name": "hunter",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "evaluar-oferta",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "63e41bee-f552-42af-820c-8ca2ff873f39",
+      "name": "Webhook",
+      "webhookId": "23b0596a-12be-40c9-ae3d-b29e7d6a8a3d"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Sos un selector técnico IT. Evaluá esta oferta contra mi CV y devolvé SOLO un JSON válido sin texto extra ni comillas invertidas.\n\nMi CV:\nRamiro Javier De Rogatis - Programador & Analista de Sistemas (Ing. Informática UNLaM).\nStack: React, JavaScript, Kotlin, Python (Playwright, Flask), C, SQL (PostgreSQL / SQL Server), n8n, HTML/CSS.\nProyectos: ChimueloBot (automatización WhatsApp con Python/Playwright) y CV Studio (generador-cv en React/Vite desplegado en Vercel).\n\nOferta:\nTítulo: {{ $json.body.titulo }}\nEmpresa: {{ $json.body.empresa }}\nDescripción: {{ $json.body.descripcion }}\n\nDevolvé exactamente este JSON:\n{\n  \"match_score\": 0,\n  \"cv_recomendado\": \"Full Stack (React/JS) o Backend/Automatización (Python/SQL)\",\n  \"motivo_corto\": \"Resumen en 1 línea\",\n  \"mensaje_reclutador\": \"Mensaje corto de 3 líneas listo para enviar\"\n}",
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        224,
+        0
+      ],
+      "id": "ca2398ae-096e-4361-b13d-80812763b2ff",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        208
+      ],
+      "id": "cf7f67f9-7c84-4fe5-ad77-a97027c02320",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "ETD6iAGWpNYEQlp0",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.text || \"\";\nconst oferta = $('Webhook').first().json.body;\n\n// Quita bloques ```json ... ``` y cualquier texto fuera de las llaves { }\nlet clean = raw.replace(/```json|```/g, \"\").trim();\nconst firstBrace = clean.indexOf(\"{\");\nconst lastBrace = clean.lastIndexOf(\"}\");\nif (firstBrace !== -1 && lastBrace !== -1) {\n  clean = clean.slice(firstBrace, lastBrace + 1);\n}\n\n// Quita comas finales antes de } o ] que rompen JSON.parse\nclean = clean.replace(/,\\s*([}\\]])/g, \"$1\");\n\nlet parsed;\ntry {\n  parsed = JSON.parse(clean);\n} catch (e) {\n  // Si igual viene mal formado, extrae los campos principales con regex\n  const scoreMatch = clean.match(/\"match_score\"\\s*:\\s*(\\d+)/);\n  const cvMatch = clean.match(/\"cv_recomendado\"\\s*:\\s*\"([^\"]*)\"/);\n  const motivoMatch = clean.match(/\"motivo_corto\"\\s*:\\s*\"([^\"]*)\"/);\n  parsed = {\n    match_score: scoreMatch ? Number(scoreMatch[1]) : 0,\n    cv_recomendado: cvMatch ? cvMatch[1] : \"Revisar manualmente\",\n    motivo_corto: motivoMatch ? motivoMatch[1] : \"Error de formato en respuesta de Gemini\",\n    mensaje_reclutador: \"\"\n  };\n}\n\nreturn [\n  {\n    json: {\n      ...parsed,\n      titulo: oferta.titulo,\n      empresa: oferta.empresa,\n      link: oferta.link\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        0
+      ],
+      "id": "483181cb-4c7e-44ce-b047-890003257fa5",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "846c32a6-d768-415d-8c24-86b00528eac1",
+              "leftValue": "={{ $json.match_score }}",
+              "rightValue": 70,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        816,
+        0
+      ],
+      "id": "17a8e710-bcb9-454c-bc6c-f79487630f8a",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "=https://docs.google.com/spreadsheets/d/1wr3lwibSEUi9-IDuRkEqzNXSsdTQ9Rl-06G74gQLXzc/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hoja 1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $now.format('dd/MM/yyyy HH:mm') }}",
+            "Score": "={{ $json.match_score }}",
+            "Titulo": "={{ $json.titulo }}",
+            "Empresa": "={{ $json.empresa }}",
+            "CV Recomendado": "={{ $json.cv_recomendado }}",
+            "Motivo": "={{ $json.motivo_corto }}",
+            "Mensaje Reclutador": "={{ $json.mensaje_reclutador }}",
+            "Link": "={{ $json.link }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Fecha",
+              "displayName": "Fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Titulo",
+              "displayName": "Titulo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Empresa",
+              "displayName": "Empresa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CV Recomendado",
+              "displayName": "CV Recomendado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Motivo",
+              "displayName": "Motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mensaje Reclutador",
+              "displayName": "Mensaje Reclutador",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Link",
+              "displayName": "Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        976,
+        -144
+      ],
+      "id": "8fa486da-a6ef-4443-974b-338b24205e0b",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Df69ck0Zj9WwERrE",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "5b096318-8fd7-4a65-9cae-483fcfadb34f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "51a4a3e98468297bed788b290813f051ee7d886dfbc8b7b85078cd763d7ca4b0"
+  },
+  "nodeGroups": [],
+  "id": "yvQXKiXD0zCkUakk",
+  "tags": []
+}
